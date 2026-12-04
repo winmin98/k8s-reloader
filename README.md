@@ -73,6 +73,28 @@ kubectl apply -f deploy/example/app.yaml
 kubectl -n k8s-reloader logs -f deploy/k8s-reloader
 ```
 
+## 在本地集群里跑（k3s 容器，Windows 上更省事）
+
+如果 `kind create cluster` 报
+`permission denied while trying to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`，
+（装了安全软件或被沙箱限制的环境很常见），可以换成 k3s 容器方案：
+
+```bash
+./scripts/dev-cluster.sh up                 # 起集群 + 导出 kubeconfig + 导入基础镜像
+export KUBECONFIG=$(pwd)/.kube/config       # Windows Git Bash 里用 Windows 路径也行
+kubectl get nodes
+```
+
+脚本做了三件事：起 `rancher/k3s` 容器、把 kubeconfig 导出到 `.kube/config`、
+把 pause / coredns / busybox 等镜像从宿主机 `docker save` 后导入容器的 containerd
+（容器内 DNS 常被污染，kubelet 自己拉不动 Docker Hub）。
+
+然后**在宿主机直接跑控制器**，不用打包镜像，改代码立刻生效：
+
+```bash
+go run . --kubeconfig=$KUBECONFIG -v=2
+```
+
 ## 验证效果
 
 ```bash
@@ -86,6 +108,34 @@ kubectl logs deploy/demo-app | tail -5     # 新 Pod 读到的是新配置
 ```
 
 再改一次**无关字段**（比如加个 label），可以发现不会触发重启——这就是内容 hash 和 resourceVersion 的区别。
+
+## 实测记录（Windows 11 + Docker Desktop 29.10.1 + k3s v1.31.5）
+
+```
+$ kubectl patch configmap demo-config --type merge -p '{"data":{"app.properties":"greeting=hello-from-k3s\nlevel=debug\n"}}'
+configmap/demo-config patched
+
+$ kubectl get rs -l app=demo-app
+NAME                    DESIRED   CURRENT   READY
+demo-app-6bd98b5cc7     0         0         0        # 初始版本
+demo-app-856c6f54c5     0         0         0        # 控制器首次接管时打的 hash
+demo-app-5f6bf44db5     1         1         1        # 改完配置后新建
+
+$ kubectl get deploy demo-app -o jsonpath='{.spec.template.metadata.annotations}'
+{"k8s-reloader.io/hash-demo-config":"6392287b1b4371a8"}
+
+$ kubectl logs -l app=demo-app --tail=3
+greeting=hello-from-k3s
+level=debug
+```
+
+控制器侧对应日志：
+
+```
+controller.go:229] rolled out deployment default/demo-app, configmap demo-config hash=6392287b1b4371a8
+```
+
+只改 label、内容不变时：没有新 ReplicaSet、没有这行日志 —— 这就是内容 hash 相对时间戳的价值。
 
 ## 面试时值得展开的几个点
 

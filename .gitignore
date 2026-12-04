@@ -11,3 +11,4 @@
 # 本地 kubeconfig 拷贝，别提交
 kubeconfig
 *.kubeconfig
+.kube/
