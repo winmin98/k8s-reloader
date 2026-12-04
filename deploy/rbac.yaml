@@ -1,0 +1,34 @@
+# 最小权限 RBAC：
+#  - ConfigMap 只读（我们靠 watch 感知变化，从不需要写）
+#  - Deployment 只读 + patch（patch Pod 模板的注解）
+# 别图省事给 cluster-admin，面试官很爱问"你凭什么是这个权限"。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-reloader
+  namespace: k8s-reloader
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k8s-reloader
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k8s-reloader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: k8s-reloader
+subjects:
+  - kind: ServiceAccount
+    name: k8s-reloader
+    namespace: k8s-reloader

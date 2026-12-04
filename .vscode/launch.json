@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "调试：控制器单元测试",
+      "type": "go",
+      "request": "launch",
+      "mode": "test",
+      "program": "${workspaceFolder}/internal/controller",
+      "args": ["-test.v", "-test.run", "TestSyncRollsOutReferencingDeployment"]
+    },
+    {
+      "name": "运行：连本地集群",
+      "type": "go",
+      "request": "launch",
+      "mode": "auto",
+      "program": "${workspaceFolder}",
+      "args": ["-v=4", "-workers=2"]
+    }
+  ]
+}
